@@ -1,30 +1,30 @@
 /* -*- c++ -*- ----------------------------------------------------------
    LAMMPS - Large-scale Atomic/Molecular Massively Parallel Simulator
-   GPUMD/NEP GPU bridge pair style
+   NEP_GPU GPU bridge pair style
 ------------------------------------------------------------------------- */
 
 #ifdef PAIR_CLASS
 // clang-format off
-PairStyle(nep/gpumd/gpu,PairNEPGPUMDGPU);
+PairStyle(nep/gpu,PairNEPGPU);
 // clang-format on
 #else
 
-#ifndef LMP_PAIR_NEP_GPUMD_GPU_H
-#define LMP_PAIR_NEP_GPUMD_GPU_H
+#ifndef LMP_PAIR_NEP_GPU_H
+#define LMP_PAIR_NEP_GPU_H
 
 #include "pair.h"
 
 #include <vector>
 
 class NEP3;
-struct NEPGPUMDGPUModel;
+struct NEPGPUModel;
 
 namespace LAMMPS_NS {
 
-class PairNEPGPUMDGPU : public Pair {
+class PairNEPGPU : public Pair {
  public:
-  PairNEPGPUMDGPU(class LAMMPS *);
-  ~PairNEPGPUMDGPU() override;
+  PairNEPGPU(class LAMMPS *);
+  ~PairNEPGPU() override;
 
   void compute(int, int) override;
   void settings(int, char **) override;
@@ -34,7 +34,7 @@ class PairNEPGPUMDGPU : public Pair {
 
  private:
   NEP3 *nep = nullptr;
-  NEPGPUMDGPUModel *gpu_model = nullptr;
+  NEPGPUModel *gpu_model = nullptr;
   int *type_map = nullptr;
   char **elements = nullptr;
   char *potential_file = nullptr;

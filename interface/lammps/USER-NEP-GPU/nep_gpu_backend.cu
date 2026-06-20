@@ -1,10 +1,10 @@
 /* ----------------------------------------------------------------------
-   CUDA backend for LAMMPS pair_style nep/gpumd/gpu
+   CUDA backend for LAMMPS pair_style nep/gpu
 ------------------------------------------------------------------------- */
 
-#include "nep_gpumd_gpu_backend.h"
+#include "nep_gpu_backend.h"
 
-#include "nep_gpumd.h"
+#include "nep_gpu.h"
 
 #include <cuda_runtime.h>
 
@@ -50,7 +50,7 @@ struct GPUANN {
 
 }    // namespace
 
-struct NEPGPUMDGPUModel {
+struct NEPGPUModel {
   GPUParaMB paramb;
   GPUANN annmb;
   float *d_parameters = nullptr;
@@ -93,7 +93,7 @@ int check_cuda(cudaError_t status, char *message, int message_size, const char *
   return 1;
 }
 
-void update_ann_pointers(NEPGPUMDGPUModel *model)
+void update_ann_pointers(NEPGPUModel *model)
 {
   float *pointer = model->d_parameters;
   for (int t = 0; t < model->paramb.num_types; ++t) {
@@ -127,7 +127,7 @@ int ensure_capacity(T *&ptr, int current, int requested, char *message, int mess
                     message_size, name);
 }
 
-int ensure_workspace(NEPGPUMDGPUModel *model, int nall, int max_radial, int max_angular,
+int ensure_workspace(NEPGPUModel *model, int nall, int max_radial, int max_angular,
                      char *message, int message_size)
 {
   if (ensure_capacity(model->d_type, model->nall_capacity, nall, message, message_size, "type"))
@@ -480,7 +480,7 @@ __global__ void find_force_many_body_lammps(int N, int nlocal, const int *g_NN,
 
 }    // namespace
 
-int nep_gpumd_gpu_select_device(int local_rank, int *device_id, char *message, int message_size)
+int nep_gpu_select_device(int local_rank, int *device_id, char *message, int message_size)
 {
   int count = 0;
   if (check_cuda(cudaGetDeviceCount(&count), message, message_size, "cudaGetDeviceCount")) return 1;
@@ -491,9 +491,9 @@ int nep_gpumd_gpu_select_device(int local_rank, int *device_id, char *message, i
   return 0;
 }
 
-NEPGPUMDGPUModel *nep_gpumd_gpu_create(const NEP3 *nep, char *message, int message_size)
+NEPGPUModel *nep_gpu_create(const NEP3 *nep, char *message, int message_size)
 {
-  NEPGPUMDGPUModel *model = new NEPGPUMDGPUModel();
+  NEPGPUModel *model = new NEPGPUModel();
   model->paramb.version = nep->paramb.version;
   model->paramb.model_type = nep->paramb.model_type;
   model->paramb.n_max_radial = nep->paramb.n_max_radial;
@@ -531,14 +531,14 @@ NEPGPUMDGPUModel *nep_gpumd_gpu_create(const NEP3 *nep, char *message, int messa
   if (check_cuda(cudaMemcpy(model->d_parameters, parameters.data(), sizeof(float) * parameters.size(),
                             cudaMemcpyHostToDevice),
                  message, message_size, "copy model parameters")) {
-    nep_gpumd_gpu_destroy(model);
+    nep_gpu_destroy(model);
     return nullptr;
   }
   update_ann_pointers(model);
   return model;
 }
 
-void nep_gpumd_gpu_destroy(NEPGPUMDGPUModel *model)
+void nep_gpu_destroy(NEPGPUModel *model)
 {
   if (!model) return;
   free_device(model->d_parameters);
@@ -563,11 +563,11 @@ void nep_gpumd_gpu_destroy(NEPGPUMDGPUModel *model)
   delete model;
 }
 
-int nep_gpumd_gpu_compute(NEPGPUMDGPUModel *model, int nlocal, int nall, int max_radial,
+int nep_gpu_compute(NEPGPUModel *model, int nlocal, int nall, int max_radial,
                           int max_angular, const int *type, const double *x, const double *y,
                           const double *z, const int *nn_radial, const int *nl_radial,
                           const int *nn_angular, const int *nl_angular,
-                          NEPGPUMDGPUResult result, char *message, int message_size)
+                          NEPGPUResult result, char *message, int message_size)
 {
   if (!model) return set_message(message, message_size, "GPU model is null");
   if (ensure_workspace(model, nall, max_radial, max_angular, message, message_size)) return 1;

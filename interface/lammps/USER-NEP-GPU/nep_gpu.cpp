@@ -20,7 +20,7 @@ Combining high accuracy and low cost in atomistic simulations and application to
 heat transport, Phys. Rev. B. 104, 104309 (2021).
 ------------------------------------------------------------------------------*/
 
-#include "nep_gpumd.h"
+#include "nep_gpu.h"
 #include "dftd3para.h"
 #include <algorithm>
 #include <cmath>

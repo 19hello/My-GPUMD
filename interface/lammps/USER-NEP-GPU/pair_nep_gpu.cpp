@@ -1,8 +1,8 @@
 /* ----------------------------------------------------------------------
-   LAMMPS - GPUMD/NEP GPU bridge pair style
+   LAMMPS - NEP_GPU GPU bridge pair style
 ------------------------------------------------------------------------- */
 
-#include "pair_nep_gpumd_gpu.h"
+#include "pair_nep_gpu.h"
 
 #include "atom.h"
 #include "comm.h"
@@ -11,8 +11,8 @@
 #include "memory.h"
 #include "neigh_list.h"
 #include "neighbor.h"
-#include "nep_gpumd.h"
-#include "nep_gpumd_gpu_backend.h"
+#include "nep_gpu.h"
+#include "nep_gpu_backend.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -23,33 +23,33 @@ using namespace LAMMPS_NS;
 
 /* ---------------------------------------------------------------------- */
 
-#ifndef LAMMPS_GPUMD_NEP_GPU
-int nep_gpumd_gpu_select_device(int, int *, char *message, int message_size)
+#ifndef LAMMPS_NEP_GPU_CUDA
+int nep_gpu_select_device(int, int *, char *message, int message_size)
 {
-  snprintf(message, message_size, "LAMMPS was built without -D GPUMD_NEP_GPU=on");
+  snprintf(message, message_size, "LAMMPS was built without -D NEP_GPU_CUDA=on");
   return 1;
 }
 
-NEPGPUMDGPUModel *nep_gpumd_gpu_create(const NEP3 *, char *message, int message_size)
+NEPGPUModel *nep_gpu_create(const NEP3 *, char *message, int message_size)
 {
-  snprintf(message, message_size, "LAMMPS was built without -D GPUMD_NEP_GPU=on");
+  snprintf(message, message_size, "LAMMPS was built without -D NEP_GPU_CUDA=on");
   return nullptr;
 }
 
-void nep_gpumd_gpu_destroy(NEPGPUMDGPUModel *) {}
+void nep_gpu_destroy(NEPGPUModel *) {}
 
-int nep_gpumd_gpu_compute(NEPGPUMDGPUModel *, int, int, int, int, const int *, const double *,
+int nep_gpu_compute(NEPGPUModel *, int, int, int, int, const int *, const double *,
                           const double *, const double *, const int *, const int *, const int *,
-                          const int *, NEPGPUMDGPUResult, char *message, int message_size)
+                          const int *, NEPGPUResult, char *message, int message_size)
 {
-  snprintf(message, message_size, "LAMMPS was built without -D GPUMD_NEP_GPU=on");
+  snprintf(message, message_size, "LAMMPS was built without -D NEP_GPU_CUDA=on");
   return 1;
 }
 #endif
 
 /* ---------------------------------------------------------------------- */
 
-PairNEPGPUMDGPU::PairNEPGPUMDGPU(LAMMPS *lmp) : Pair(lmp)
+PairNEPGPU::PairNEPGPU(LAMMPS *lmp) : Pair(lmp)
 {
   restartinfo = 0;
   manybody_flag = 1;
@@ -59,7 +59,7 @@ PairNEPGPUMDGPU::PairNEPGPUMDGPU(LAMMPS *lmp) : Pair(lmp)
 
 /* ---------------------------------------------------------------------- */
 
-PairNEPGPUMDGPU::~PairNEPGPUMDGPU()
+PairNEPGPU::~PairNEPGPU()
 {
   if (copymode) return;
 
@@ -73,9 +73,9 @@ PairNEPGPUMDGPU::~PairNEPGPUMDGPU()
 
 /* ---------------------------------------------------------------------- */
 
-void PairNEPGPUMDGPU::clear_model()
+void PairNEPGPU::clear_model()
 {
-  nep_gpumd_gpu_destroy(gpu_model);
+  nep_gpu_destroy(gpu_model);
   gpu_model = nullptr;
 
   delete nep;
@@ -96,14 +96,14 @@ void PairNEPGPUMDGPU::clear_model()
 
 /* ---------------------------------------------------------------------- */
 
-void PairNEPGPUMDGPU::fail_if_backend_error(int status, const char *where, const char *message)
+void PairNEPGPU::fail_if_backend_error(int status, const char *where, const char *message)
 {
   if (status) error->all(FLERR, "{}: {}", where, message);
 }
 
 /* ---------------------------------------------------------------------- */
 
-void PairNEPGPUMDGPU::bind_device()
+void PairNEPGPU::bind_device()
 {
   MPI_Comm node_comm;
   MPI_Comm_split_type(world, MPI_COMM_TYPE_SHARED, comm->me, MPI_INFO_NULL, &node_comm);
@@ -112,19 +112,19 @@ void PairNEPGPUMDGPU::bind_device()
   MPI_Comm_free(&node_comm);
 
   char message[512] = "";
-  fail_if_backend_error(nep_gpumd_gpu_select_device(local_rank, &device_id, message, sizeof(message)),
-                        "Cannot select GPU for nep/gpumd/gpu", message);
+  fail_if_backend_error(nep_gpu_select_device(local_rank, &device_id, message, sizeof(message)),
+                        "Cannot select GPU for nep/gpu", message);
 }
 
 /* ---------------------------------------------------------------------- */
 
-void PairNEPGPUMDGPU::compute(int eflag, int vflag)
+void PairNEPGPU::compute(int eflag, int vflag)
 {
   ev_init(eflag, vflag);
 
   if (vflag_atom)
     error->all(FLERR,
-               "Pair style nep/gpumd/gpu supports centroid per-atom virial only; use compute "
+               "Pair style nep/gpu supports centroid per-atom virial only; use compute "
                "centroid/stress/atom instead of compute stress/atom");
 
   int max_radial = 0;
@@ -137,13 +137,13 @@ void PairNEPGPUMDGPU::compute(int eflag, int vflag)
   gpu_force.assign(3 * nlocal, 0.0);
   gpu_virial.assign(9 * nlocal, 0.0);
 
-  NEPGPUMDGPUResult result;
+  NEPGPUResult result;
   result.potential = gpu_potential.data();
   result.force = gpu_force.data();
   result.virial = gpu_virial.data();
 
   char message[512] = "";
-  fail_if_backend_error(nep_gpumd_gpu_compute(gpu_model, nlocal, nall, max_radial, max_angular,
+  fail_if_backend_error(nep_gpu_compute(gpu_model, nlocal, nall, max_radial, max_angular,
                                               mapped_type.data(), x_soa.data(), y_soa.data(),
                                               z_soa.data(), nn_radial.data(), nl_radial.data(),
                                               nn_angular.data(), nl_angular.data(), result, message,
@@ -180,7 +180,7 @@ void PairNEPGPUMDGPU::compute(int eflag, int vflag)
 
 /* ---------------------------------------------------------------------- */
 
-void PairNEPGPUMDGPU::build_gpu_inputs(int &max_radial, int &max_angular)
+void PairNEPGPU::build_gpu_inputs(int &max_radial, int &max_angular)
 {
   const int nlocal = atom->nlocal;
   const int nall = atom->nlocal + atom->nghost;
@@ -191,7 +191,7 @@ void PairNEPGPUMDGPU::build_gpu_inputs(int &max_radial, int &max_angular)
   z_soa.resize(nall);
   for (int i = 0; i < nall; ++i) {
     mapped_type[i] = type_map[atom->type[i]];
-    if (mapped_type[i] < 0) error->one(FLERR, "Atom type is mapped to NULL in nep/gpumd/gpu");
+    if (mapped_type[i] < 0) error->one(FLERR, "Atom type is mapped to NULL in nep/gpu");
     x_soa[i] = atom->x[i][0];
     y_soa[i] = atom->x[i][1];
     z_soa[i] = atom->x[i][2];
@@ -212,7 +212,7 @@ void PairNEPGPUMDGPU::build_gpu_inputs(int &max_radial, int &max_angular)
     const int jnum = list->numneigh[i];
     for (int jj = 0; jj < jnum; ++jj) {
       const int j = jlist[jj] & NEIGHMASK;
-      if (j < 0 || j >= nall) error->one(FLERR, "Invalid neighbor index in nep/gpumd/gpu");
+      if (j < 0 || j >= nall) error->one(FLERR, "Invalid neighbor index in nep/gpu");
       const double dx = x_soa[j] - x_soa[i];
       const double dy = y_soa[j] - y_soa[i];
       const double dz = z_soa[j] - z_soa[i];
@@ -224,7 +224,7 @@ void PairNEPGPUMDGPU::build_gpu_inputs(int &max_radial, int &max_angular)
 
   for (int i = 0; i < nall; ++i) {
     if (!seen[i])
-      error->all(FLERR, "Pair style nep/gpumd/gpu requires a ghost neighbor list for all atoms");
+      error->all(FLERR, "Pair style nep/gpu requires a ghost neighbor list for all atoms");
     std::sort(radial[i].begin(), radial[i].end());
     std::sort(angular[i].begin(), angular[i].end());
     radial[i].erase(std::unique(radial[i].begin(), radial[i].end()), radial[i].end());
@@ -248,25 +248,25 @@ void PairNEPGPUMDGPU::build_gpu_inputs(int &max_radial, int &max_angular)
   }
 
   if (nlocal == 0 && comm->me == 0)
-    error->warning(FLERR, "Rank 0 owns no atoms in nep/gpumd/gpu; check weak-scaling partitioning");
+    error->warning(FLERR, "Rank 0 owns no atoms in nep/gpu; check weak-scaling partitioning");
 }
 
 /* ---------------------------------------------------------------------- */
 
-void PairNEPGPUMDGPU::settings(int narg, char **)
+void PairNEPGPU::settings(int narg, char **)
 {
   if (narg != 0) error->all(FLERR, "Illegal pair_style command");
 }
 
 /* ---------------------------------------------------------------------- */
 
-void PairNEPGPUMDGPU::coeff(int narg, char **arg)
+void PairNEPGPU::coeff(int narg, char **arg)
 {
   if (narg != atom->ntypes + 3)
     error->all(FLERR, "Incorrect args for pair coefficients");
 
   if (strcmp(arg[0], "*") != 0 || strcmp(arg[1], "*") != 0)
-    error->all(FLERR, "Pair style nep/gpumd/gpu requires pair_coeff * *");
+    error->all(FLERR, "Pair style nep/gpu requires pair_coeff * *");
 
   if (!allocated) allocate();
 
@@ -296,16 +296,16 @@ void PairNEPGPUMDGPU::coeff(int narg, char **arg)
   nep->update_type_map(ntypes, type_map, elements);
 
   if (nep->paramb.model_type != 0)
-    error->all(FLERR, "Pair style nep/gpumd/gpu currently supports potential models only");
+    error->all(FLERR, "Pair style nep/gpu currently supports potential models only");
   if (nep->paramb.use_typewise_cutoff)
-    error->all(FLERR, "Pair style nep/gpumd/gpu does not yet support typewise_cutoff NEP models");
+    error->all(FLERR, "Pair style nep/gpu does not yet support typewise_cutoff NEP models");
   if (nep->zbl.enabled)
-    error->all(FLERR, "Pair style nep/gpumd/gpu does not yet support zbl-enabled NEP models");
+    error->all(FLERR, "Pair style nep/gpu does not yet support zbl-enabled NEP models");
 
   cutoff = std::max(nep->paramb.rc_radial, nep->paramb.rc_angular);
 
   char message[512] = "";
-  gpu_model = nep_gpumd_gpu_create(nep, message, sizeof(message));
+  gpu_model = nep_gpu_create(nep, message, sizeof(message));
   if (!gpu_model) error->all(FLERR, "Cannot create GPU NEP model: {}", message);
 
   int count = 0;
@@ -327,12 +327,12 @@ void PairNEPGPUMDGPU::coeff(int narg, char **arg)
 
 /* ---------------------------------------------------------------------- */
 
-void PairNEPGPUMDGPU::init_style()
+void PairNEPGPU::init_style()
 {
-  if (!nep || !gpu_model) error->all(FLERR, "Pair coefficients for nep/gpumd/gpu are not set");
+  if (!nep || !gpu_model) error->all(FLERR, "Pair coefficients for nep/gpu are not set");
 
   if (force->newton_pair == 0)
-    error->all(FLERR, "Pair style nep/gpumd/gpu requires newton pair on");
+    error->all(FLERR, "Pair style nep/gpu requires newton pair on");
 
   comm->cutghostuser = std::max(comm->cutghostuser, 2.0 * cutoff);
   neighbor->add_request(this, NeighConst::REQ_FULL | NeighConst::REQ_GHOST);
@@ -340,7 +340,7 @@ void PairNEPGPUMDGPU::init_style()
 
 /* ---------------------------------------------------------------------- */
 
-double PairNEPGPUMDGPU::init_one(int i, int j)
+double PairNEPGPU::init_one(int i, int j)
 {
   if (setflag[i][j] == 0) error->all(FLERR, "All pair coeffs are not set");
 
@@ -349,7 +349,7 @@ double PairNEPGPUMDGPU::init_one(int i, int j)
 
 /* ---------------------------------------------------------------------- */
 
-void PairNEPGPUMDGPU::allocate()
+void PairNEPGPU::allocate()
 {
   allocated = 1;
   const int n = atom->ntypes;
